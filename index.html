@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Hany Girgis, Cairo-based Senior Sales Manager at Dreams Resorts, with experience in hotel operations, commercial analytics and AI-assisted systems.">
 <meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src https://hodhod-vps.tailaae5d3.ts.net; form-action 'none'; base-uri 'none'">
 <meta name="theme-color" content="#f3eee4">
 <meta property="og:title" content="Hany Girgis | Hospitality Sales &amp; AI Systems">
 <meta property="og:description" content="20+ years in hospitality, from front office and guest experience to resort sales and AI-assisted systems.">
@@ -297,6 +298,9 @@ button{cursor:pointer}
 .chat-answer{border-top:1px solid var(--rule);padding-top:.85rem;margin-top:1.1rem}
 .chat-answer:empty{display:none}
 .chat-answer p{max-width:none;margin:0 0 .55rem}
+.answer-sources{display:flex;flex-wrap:wrap;gap:.3rem .6rem;color:var(--muted);font-size:.82rem}
+.answer-sources a{color:var(--accent)}
+.chat button:disabled{cursor:wait;opacity:.65}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-top:1px solid var(--rule);padding:1.4rem 0 2.25rem;color:var(--muted)}
 .print-cv{display:none}
 .no-script{padding:1rem;border:1px solid var(--rule);margin-top:1rem}
@@ -462,9 +466,9 @@ button{cursor:pointer}
     </div>
     <p class="actions"><a href="Hany-Girgis-Portfolio.html" download="Hany-Girgis-Portfolio.html">Download HTML</a><a class="out" href="https://www.linkedin.com/in/hanyg/">LinkedIn ↗</a><a class="out" href="https://github.com/hany-girgis">GitHub ↗</a></p>
    </div>
-   <form id="portfolio-chat" class="chat" aria-labelledby="qa">
+   <form id="portfolio-chat" class="chat" aria-labelledby="qa" data-endpoint="https://hodhod-vps.tailaae5d3.ts.net/portfolio-qa">
     <h3 id="qa">Ask about my work</h3>
-    <p>Prepared answers in English and Egyptian Arabic.</p>
+    <p>Ask the portfolio assistant about my work in English or Egyptian Arabic. Answers come from this CV and its projects.</p>
     <div class="chips">
      <button type="button" data-question="How does the contract workflow work?">Contracts</button>
      <button type="button" data-question="What does Dreama do?">Dreama</button>
@@ -472,7 +476,7 @@ button{cursor:pointer}
      <button type="button" data-question="إيه اللي بيعمله دليل الضيوف؟" lang="ar">بالمصري</button>
     </div>
     <label for="question">Your question</label>
-    <div class="question"><input id="question" type="text" maxlength="240" required autocomplete="off" dir="auto"><button class="button primary" type="submit">Ask</button></div>
+    <div class="question"><input id="question" type="text" maxlength="350" required autocomplete="off" dir="auto"><button class="button primary" type="submit">Ask</button></div>
     <div class="chat-answer" id="answer" role="status" aria-atomic="true"></div>
    </form>
   </section>
@@ -548,6 +552,9 @@ demo.addEventListener("submit", (event) => {
 const chat = document.querySelector("#portfolio-chat");
 const input = document.querySelector("#question");
 const answer = document.querySelector("#answer");
+const endpoint = chat.dataset.endpoint;
+const chatButtons = [...chat.querySelectorAll("button")];
+let previousSources = [];
 const topics = [
   {
     keys: /dreama|دريما|واتس|whatsapp|outlook|assistant|email replies|مساعد/,
@@ -605,18 +612,22 @@ const topics = [
   }
 ];
 
-function respond(question) {
-  const arabic = /\p{Script=Arabic}/u.test(question);
+function answerParagraph(text, arabic) {
+  const paragraph = document.createElement("p");
+  paragraph.dir = arabic ? "rtl" : "ltr";
+  paragraph.lang = arabic ? "ar" : "en";
+  paragraph.textContent = text;
+  return paragraph;
+}
+
+function offlineAnswer(question, arabic) {
   const text = question.toLowerCase().normalize("NFKC").replace(/[\u064B-\u065F]/g, "");
   const topic = topics.find(({ keys }) => keys.test(text));
-  const response = document.createElement("p");
-  response.dir = arabic ? "rtl" : "ltr";
-  response.lang = arabic ? "ar" : "en";
-  response.textContent = topic
+  const response = answerParagraph(topic
     ? arabic ? topic.ar : topic.en
     : arabic
       ? "أقدر أجاوب عن الخبرة والـCRM والعقود ودريما ودليل الضيوف. جرّب سؤال محدد عن واحد منهم."
-      : "Try asking about my hotel career, the CRM, contract generation, Dreama or the guest guide.";
+      : "Try asking about my hotel career, the CRM, contract generation, Dreama or the guest guide.", arabic);
   answer.replaceChildren(response);
 
   if (topic) {
@@ -628,10 +639,75 @@ function respond(question) {
   }
 }
 
+const evidenceLinks = new Map([
+  ["#experience", ["Experience", "الخبرة"]],
+  ["#work", ["Selected work", "المشاريع"]],
+  ["#crm", ["Dreams CRM", "Dreams CRM"]],
+  ["#dreama", ["Dreama", "دريما"]],
+  ["#guest", ["Guest Guide", "دليل الضيوف"]],
+  ["#media", ["Media Hub", "Media Hub"]],
+  ["#additional", ["Additional projects", "مشاريع تانية"]],
+  ["#cv", ["CV and contact", "الـCV والتواصل"]],
+]);
+
+async function respond(question) {
+  const arabic = /\p{Script=Arabic}/u.test(question);
+  if (!endpoint) {
+    offlineAnswer(question, arabic);
+    return;
+  }
+  for (const button of chatButtons) button.disabled = true;
+  answer.replaceChildren(answerParagraph(arabic ? "براجع الـCV والمشاريع…" : "Checking the CV and projects…", arabic));
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, previous: previousSources }),
+      signal: AbortSignal.timeout(22000),
+      credentials: "omit",
+    });
+    if (!response.ok) throw new Error("Portfolio assistant unavailable");
+    const data = await response.json();
+    if (!["ar", "en"].includes(data.language) || !Array.isArray(data.answer) || data.answer.length > 3) throw new Error("Invalid answer");
+    const replyInArabic = data.language === "ar";
+    previousSources = data.answer.map(item => item.id);
+    if (!data.answer.length) {
+      answer.replaceChildren(answerParagraph(replyInArabic
+        ? "المعلومة دي مش موجودة في الـCV أو المشاريع المنشورة."
+        : "The CV and public projects don’t contain enough information to answer that.", replyInArabic));
+      return;
+    }
+    const paragraphs = data.answer.map(item => answerParagraph(item.text, replyInArabic));
+    const links = document.createElement("div");
+    links.className = "answer-sources";
+    links.dir = replyInArabic ? "rtl" : "ltr";
+    links.lang = replyInArabic ? "ar" : "en";
+    const label = document.createElement("span");
+    label.textContent = replyInArabic ? "المصدر" : "Sources";
+    links.append(label);
+    for (const source of new Set(data.answer.map(item => item.source))) {
+      const name = evidenceLinks.get(source);
+      if (!name) continue;
+      const link = document.createElement("a");
+      link.href = source;
+      link.textContent = name[replyInArabic ? 1 : 0];
+      links.append(link);
+    }
+    answer.replaceChildren(...paragraphs, links);
+  } catch {
+    answer.replaceChildren(answerParagraph(arabic
+      ? "المساعد مش متاح دلوقتي. جرّب تاني بعد شوية أو شوف الـCV والمشاريع."
+      : "The assistant is temporarily unavailable. Try again shortly or browse the CV and projects.", arabic));
+  } finally {
+    for (const button of chatButtons) button.disabled = false;
+  }
+}
+
 chat.addEventListener("submit", (event) => {
   event.preventDefault();
   const question = input.value.trim();
-  if (question) respond(question);
+  if (question.length >= 3 && !chatButtons[0].disabled) respond(question);
 });
 
 for (const button of chat.querySelectorAll("[data-question]")) {
